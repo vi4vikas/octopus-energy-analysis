@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Octopus Energy Analytics</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+  <script src="/static/vendor/echarts.min.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-dot" aria-hidden="true"></div>
+        <div>
+          <h1>Octopus Energy Analytics</h1>
+          <p class="subtitle" id="cache-summary">Loading local SQLite cache…</p>
+        </div>
+      </div>
+      <div id="sync-banner" class="sync-banner" aria-live="polite"></div>
+    </header>
+
+    <!-- Available Actions Section -->
+    <section class="actions-section" aria-label="Available Actions">
+      <div class="actions-label">Available Actions</div>
+      <div class="actions-grid">
+        <button class="action-card active" data-action="trend" type="button">
+          <div class="action-title">
+            <span class="action-pill">01</span>
+            <strong>See Trend</strong>
+          </div>
+          <p class="action-desc">
+            Analyze up to 3 years of Agile half-hourly unit rates, UK diurnal profiles, monthly trends, and cheapest charging windows.
+          </p>
+        </button>
+
+        <button class="action-card" data-action="my-data" type="button">
+          <div class="action-title">
+            <span class="action-pill">02</span>
+            <strong>My Data</strong>
+          </div>
+          <p class="action-desc">
+            Inspect your Octopus Energy account, active tariffs, cost per month &amp; billing period, payment history, and meter readings.
+          </p>
+        </button>
+      </div>
+    </section>
+
+    <!-- VIEW 1: SEE TREND -->
+    <div id="view-trend" class="action-view">
+      <div class="controls-bar">
+        <div class="controls">
+          <label class="control-group">
+            <span>Tariff</span>
+            <select id="product-select"></select>
+          </label>
+
+          <label class="control-group">
+            <span>Region</span>
+            <select id="region-select">
+              <option value="A">A (Eastern)</option>
+              <option value="B">B (East Midlands)</option>
+              <option value="C" selected>C (London)</option>
+              <option value="D">D (Merseyside &amp; N. Wales)</option>
+              <option value="E">E (West Midlands)</option>
+              <option value="F">F (North Eastern)</option>
+              <option value="G">G (North Western)</option>
+              <option value="H">H (Southern)</option>
+              <option value="J">J (South Eastern)</option>
+              <option value="K">K (South Wales)</option>
+              <option value="L">L (South Western)</option>
+              <option value="M">M (Yorkshire)</option>
+              <option value="N">N (South Scotland)</option>
+              <option value="P">P (North Scotland)</option>
+            </select>
+          </label>
+
+          <label class="control-group">
+            <span>Resolution</span>
+            <select id="granularity-select">
+              <option value="auto" selected>Auto</option>
+              <option value="30min">30-min</option>
+              <option value="daily">Daily</option>
+              <option value="weekly">Weekly</option>
+              <option value="monthly">Monthly</option>
+            </select>
+          </label>
+
+          <label class="control-group toggle-group">
+            <span>VAT</span>
+            <button id="vat-toggle" class="pill-btn active" type="button">Inc. VAT</button>
+          </label>
+        </div>
+
+        <div class="toolbar-right">
+          <div class="range-pills" role="group" aria-label="Trend time range">
+            <button class="range-btn" data-range="7d" type="button">7D</button>
+            <button class="range-btn" data-range="30d" type="button">30D</button>
+            <button class="range-btn" data-range="90d" type="button">90D</button>
+            <button class="range-btn" data-range="1y" type="button">1Y</button>
+            <button class="range-btn" data-range="2y" type="button">2Y</button>
+            <button class="range-btn" data-range="3y" type="button">3Y</button>
+            <button class="range-btn active" data-range="max" type="button">MAX</button>
+          </div>
+          <button id="sync-btn" class="primary-btn" type="button">Sync Missing Rates</button>
+        </div>
+      </div>
+
+      <section class="kpi-grid">
+        <article class="kpi-card">
+          <span class="kpi-label">Mean / Median</span>
+          <strong class="kpi-value" id="kpi-mean">—</strong>
+          <span class="kpi-sub" id="kpi-std">—</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">Latest Cached Slot</span>
+          <strong class="kpi-value" id="kpi-latest">—</strong>
+          <span class="kpi-sub" id="kpi-latest-at">—</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">Range Low / High</span>
+          <strong class="kpi-value" id="kpi-minmax">—</strong>
+          <span class="kpi-sub" id="kpi-minmax-at">—</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">Negative / Free Hours</span>
+          <strong class="kpi-value" id="kpi-negative">—</strong>
+          <span class="kpi-sub" id="kpi-cheap-pct">—</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">P10 / P90 Spread</span>
+          <strong class="kpi-value" id="kpi-spread">—</strong>
+          <span class="kpi-sub" id="kpi-p95">—</span>
+        </article>
+      </section>
+
+      <main class="dashboard-grid">
+        <section class="panel panel-wide">
+          <div class="panel-header">
+            <div>
+              <h2>Unit Rate History</h2>
+              <p id="history-subtitle">Half-hourly / aggregated wholesale-linked unit rates (p/kWh)</p>
+            </div>
+            <span class="badge" id="granularity-badge">—</span>
+          </div>
+          <div id="chart-history" class="chart-box chart-tall"></div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>Time-of-Day Profile (UK Local Time)</h2>
+              <p>48 half-hour slots showing mean, median, and P10–P90 band</p>
+            </div>
+          </div>
+          <div id="chart-diurnal" class="chart-box"></div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>Monthly Trend &amp; Negative Hours</h2>
+              <p>Monthly mean unit price vs hours at &le; 0p/kWh</p>
+            </div>
+          </div>
+          <div id="chart-monthly" class="chart-box"></div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>Price Distribution</h2>
+              <p>Share of half-hourly intervals per price bracket</p>
+            </div>
+          </div>
+          <div id="chart-histogram" class="chart-box"></div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>Day-of-Week Breakdown</h2>
+              <p>Weekday vs weekend mean and median rates</p>
+            </div>
+          </div>
+          <div id="chart-dow" class="chart-box"></div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>Best Contiguous Windows</h2>
+              <p>Cheapest 2h, 3h, and 4h blocks (average day &amp; latest 48h)</p>
+            </div>
+          </div>
+          <div id="windows-container" class="tables-stack"></div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>Extreme Price Events</h2>
+              <p>Lowest and highest half-hour slots in selected range</p>
+            </div>
+          </div>
+          <div id="extremes-container" class="extremes-grid"></div>
+        </section>
+      </main>
+    </div>
+
+    <!-- VIEW 2: MY DATA -->
+    <div id="view-my-data" class="action-view hidden">
+      <div class="controls-bar">
+        <div class="controls">
+          <label class="control-group">
+            <span>Account</span>
+            <select id="account-select"></select>
+          </label>
+          <label class="control-group">
+            <span>From Date</span>
+            <input type="date" id="mydata-start" />
+          </label>
+          <label class="control-group">
+            <span>To Date</span>
+            <input type="date" id="mydata-end" />
+          </label>
+          <button id="mydata-apply-dates" class="pill-btn" type="button">Apply</button>
+        </div>
+
+        <div class="toolbar-right">
+          <div class="range-pills" role="group" aria-label="My Data timeframe">
+            <button class="mydata-range-btn" data-range="3m" type="button">3M</button>
+            <button class="mydata-range-btn" data-range="6m" type="button">6M</button>
+            <button class="mydata-range-btn" data-range="1y" type="button">1Y</button>
+            <button class="mydata-range-btn" data-range="2y" type="button">2Y</button>
+            <button class="mydata-range-btn active" data-range="all" type="button">ALL</button>
+          </div>
+          <button id="sync-mydata-btn" class="primary-btn" type="button">Sync My Data</button>
+        </div>
+      </div>
+
+      <section class="account-meta-strip" id="account-meta-strip">
+        Loading account metadata…
+      </section>
+
+      <section class="kpi-grid">
+        <article class="kpi-card">
+          <span class="kpi-label">Account Balance</span>
+          <strong class="kpi-value" id="my-kpi-balance">—</strong>
+          <span class="kpi-sub" id="my-kpi-status">—</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">Total Charged</span>
+          <strong class="kpi-value" id="my-kpi-charged">—</strong>
+          <span class="kpi-sub" id="my-kpi-avg-cost">—</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">Total Paid / Credits</span>
+          <strong class="kpi-value" id="my-kpi-paid">—</strong>
+          <span class="kpi-sub" id="my-kpi-credits">—</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">Metered Usage (From Readings)</span>
+          <strong class="kpi-value" id="my-kpi-kwh">—</strong>
+          <span class="kpi-sub" id="my-kpi-readings-count">—</span>
+        </article>
+      </section>
+
+      <main class="dashboard-grid">
+        <section class="panel panel-wide">
+          <div class="panel-header">
+            <div>
+              <h2>Monthly Charges vs Payments</h2>
+              <p>Electricity charges, payments, and credits aggregated by month (£)</p>
+            </div>
+          </div>
+          <div id="chart-my-monthly" class="chart-box"></div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>Statement Cost &amp; Daily Average</h2>
+              <p>Gross charge (£) and daily burn (£/day) per billing statement</p>
+            </div>
+          </div>
+          <div id="chart-my-bills" class="chart-box"></div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>Usage Between Meter Readings</h2>
+              <p>Average daily electricity consumption (kWh/day) derived from register deltas</p>
+            </div>
+          </div>
+          <div id="chart-my-usage" class="chart-box"></div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>Billing Statements</h2>
+              <p>Statement periods, charges, tax, and closing balance</p>
+            </div>
+          </div>
+          <div id="my-bills-table" class="scroll-table"></div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>Meter Readings (Customer &amp; Estimates)</h2>
+              <p>Recorded register values and interval consumption</p>
+            </div>
+          </div>
+          <div id="my-readings-table" class="scroll-table"></div>
+        </section>
+
+        <section class="panel panel-wide">
+          <div class="panel-header">
+            <div>
+              <h2>Payment &amp; Charge Ledger</h2>
+              <p>Full transaction history retained locally in SQLite</p>
+            </div>
+            <div class="tx-filters">
+              <button class="tx-filter-btn active" data-type="ALL" type="button">All</button>
+              <button class="tx-filter-btn" data-type="Payment" type="button">Payments</button>
+              <button class="tx-filter-btn" data-type="Charge" type="button">Charges</button>
+              <button class="tx-filter-btn" data-type="Credit" type="button">Credits</button>
+            </div>
+          </div>
+          <div id="my-transactions-table" class="scroll-table"></div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
