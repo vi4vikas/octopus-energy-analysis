@@ -1,4 +1,4 @@
-app = "octopus-energy-analysis-vikas"
+app = "octopus-energy-analysis"
 primary_region = "lhr"
 
 [build]
