@@ -1,3 +1,4 @@
+import base64
 from pathlib import Path
 
 import httpx
@@ -89,6 +90,10 @@ def test_server_endpoints(tmp_path: Path):
 
     app = create_app(settings=settings, db=db, client=client, auto_sync=False)
     with TestClient(app) as tc:
+        res_health = tc.get("/healthz")
+        assert res_health.status_code == 200
+        assert res_health.json() == {"status": "ok"}
+
         res_root = tc.get("/")
         assert res_root.status_code == 200
         assert "Available Actions" in res_root.text
@@ -114,6 +119,53 @@ def test_server_endpoints(tmp_path: Path):
         res_rates = tc.get("/api/rates?limit=1")
         assert res_rates.status_code == 200
         assert res_rates.json()["total_matching"] == 2
+
+    client.close()
+    mock_http.close()
+    db.close()
+
+
+def test_basic_auth_protection(tmp_path: Path):
+    db = OctopusDatabase(tmp_path / "auth.db")
+    mock_http = httpx.Client(
+        base_url="https://example.test/v1",
+        transport=httpx.MockTransport(
+            lambda req: httpx.Response(200, json={"count": 0, "next": None, "results": []})
+        ),
+    )
+    client = OctopusClient("https://example.test/v1", http_client=mock_http)
+    settings = Settings(
+        api_key="",
+        mpan="",
+        serial_number="",
+        base_url="https://example.test/v1",
+        product_code="AGILE-24-10-01",
+        tariff_code="E-1R-AGILE-24-10-01-C",
+        db_path=tmp_path / "auth.db",
+        lookback_years=3,
+        host="127.0.0.1",
+        port=8000,
+        project_root=Path(__file__).resolve().parents[1],
+        auth_username="flatuser",
+        auth_password="secret-pass",
+    )
+
+    app = create_app(settings=settings, db=db, client=client, auto_sync=False)
+    with TestClient(app) as tc:
+        # Healthcheck remains unauthenticated for Fly.io probes
+        assert tc.get("/healthz").status_code == 200
+
+        # Missing or wrong credentials are rejected
+        unauth = tc.get("/api/status")
+        assert unauth.status_code == 401
+        assert "Basic" in unauth.headers["www-authenticate"]
+
+        wrong_token = base64.b64encode(b"flatuser:wrong").decode("ascii")
+        assert tc.get("/api/status", headers={"Authorization": f"Basic {wrong_token}"}).status_code == 401
+
+        good_token = base64.b64encode(b"flatuser:secret-pass").decode("ascii")
+        ok = tc.get("/api/status", headers={"Authorization": f"Basic {good_token}"})
+        assert ok.status_code == 200
 
     client.close()
     mock_http.close()
