@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import base64
+import binascii
+import secrets
 from contextlib import asynccontextmanager
 from dataclasses import asdict
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Query
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -129,8 +132,40 @@ def create_app(
         lifespan=lifespan,
     )
 
+    if cfg.auth_password:
+
+        @app.middleware("http")
+        async def basic_auth_middleware(request: Request, call_next):
+            if request.url.path == "/healthz":
+                return await call_next(request)
+
+            auth_header = request.headers.get("Authorization", "")
+            authorized = False
+            if auth_header.startswith("Basic "):
+                try:
+                    decoded = base64.b64decode(auth_header[6:].strip()).decode("utf-8")
+                    if ":" in decoded:
+                        user, pwd = decoded.split(":", 1)
+                        authorized = secrets.compare_digest(
+                            user, cfg.auth_username
+                        ) and secrets.compare_digest(pwd, cfg.auth_password)
+                except (binascii.Error, UnicodeDecodeError):
+                    authorized = False
+
+            if not authorized:
+                return JSONResponse(
+                    status_code=401,
+                    content={"detail": "Authentication required"},
+                    headers={"WWW-Authenticate": 'Basic realm="Octopus Energy Analytics"'},
+                )
+            return await call_next(request)
+
     if web_dir.exists():
         app.mount("/static", StaticFiles(directory=str(web_dir)), name="static")
+
+    @app.get("/healthz", include_in_schema=False)
+    def healthz():
+        return {"status": "ok"}
 
     @app.get("/", include_in_schema=False)
     def index():

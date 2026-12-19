@@ -75,6 +75,8 @@ class Settings:
     host: str
     port: int
     project_root: Path
+    auth_username: str = "octopus"
+    auth_password: str = ""
 
     @property
     def region(self) -> str:
@@ -110,4 +112,6 @@ def load_settings(project_root: Path | None = None) -> Settings:
         host=get_val("OCTOPUS_HOST", DEFAULT_HOST),
         port=int(get_val("OCTOPUS_PORT", str(DEFAULT_PORT))),
         project_root=root,
+        auth_username=get_val("OCTOPUS_AUTH_USER", "octopus"),
+        auth_password=get_val("OCTOPUS_AUTH_PASS", ""),
     )
