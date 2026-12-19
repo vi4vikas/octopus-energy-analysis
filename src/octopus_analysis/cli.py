@@ -138,7 +138,8 @@ def _cmd_serve(args: argparse.Namespace) -> int:
     host = args.host or cfg.host
     port = args.port or cfg.port
     app = create_app(settings=cfg, auto_sync=not args.no_sync)
-    url = f"http://{host}:{port}"
+    browser_host = "127.0.0.1" if host in ("0.0.0.0", "::") else host
+    url = f"http://{browser_host}:{port}"
     if not args.no_browser:
         _schedule_browser_open(url)
     uvicorn.run(app, host=host, port=port, log_level="info")
