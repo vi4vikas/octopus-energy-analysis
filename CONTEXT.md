@@ -25,6 +25,7 @@ Domain, API, and schema context for `octopus-energy-analysis`.
 
 ## API Routes (`server.py`)
 
+- `GET /healthz` — Unauthenticated health probe (`{"status": "ok"}`).
 - `GET /` — Interactive dashboard UI (`web/index.html`) with **Available Actions** (`See Trend` & `My Data`).
 - `GET /api/status` — Default configuration, tariff presets, cached tariffs, and cached accounts.
 - `GET /api/analytics` — Tariff trend analytics (`product_code`, `tariff_code`, `range`, `granularity`, `vat`).

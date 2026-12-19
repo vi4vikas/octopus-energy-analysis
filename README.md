@@ -97,3 +97,34 @@ Copy `.env.example` to `.env` using standard `KEY=VALUE` lines:
 | `OCTOPUS_LOOKBACK_YEARS` | Historical window target (years) | `3` |
 | `OCTOPUS_HOST` | Web server bind host | `127.0.0.1` |
 | `OCTOPUS_PORT` | Web server bind port | `8000` |
+| `OCTOPUS_AUTH_USER` | Basic Auth username (used when password is set) | `octopus` |
+| `OCTOPUS_AUTH_PASS` | Optional Basic Auth password for hosted/shared access | `""` |
+
+---
+
+## Hosting on Fly.io (Free Allowance + Persistent SQLite)
+
+The repository includes [`Dockerfile`](Dockerfile), [`.dockerignore`](.dockerignore), and [`fly.toml`](fly.toml) preconfigured for London (`lhr`) with auto-stop (`min_machines_running = 0`) and a 1 GB persistent volume at `/app/data` so `octopus.db` is retained across restarts:
+
+```bash
+# 1. Install Fly CLI & log in
+brew install flyctl
+fly auth login
+
+# 2. Launch/register app without overwriting fly.toml (or pick a unique app name in fly.toml)
+fly apps create octopus-energy-analysis-vikas
+
+# 3. Provision 1 GB persistent volume for SQLite
+fly volumes create octopus_data --size 1 --region lhr
+
+# 4. Set secrets (protect My Data with Basic Auth!)
+fly secrets set \
+  OCTOPUS_API_KEY="sk_live_..." \
+  OCTOPUS_MPAN="your_mpan" \
+  OCTOPUS_SERIAL_NUMBER="your_serial" \
+  OCTOPUS_AUTH_USER="octopus" \
+  OCTOPUS_AUTH_PASS="choose-a-strong-password"
+
+# 5. Deploy single machine (keeps usage well inside $5/mo allowance)
+fly deploy --ha=false
+```
