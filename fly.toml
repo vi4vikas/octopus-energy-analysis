@@ -1,0 +1,33 @@
+app = "octopus-energy-analysis-vikas"
+primary_region = "lhr"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  OCTOPUS_DB_PATH = "/app/data/octopus.db"
+  OCTOPUS_HOST = "0.0.0.0"
+  OCTOPUS_PORT = "8000"
+
+[mounts]
+  source = "octopus_data"
+  destination = "/app/data"
+
+[http_service]
+  internal_port = 8000
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+  processes = ["app"]
+
+  [[http_service.checks]]
+    grace_period = "10s"
+    interval = "30s"
+    method = "GET"
+    timeout = "5s"
+    path = "/healthz"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"
